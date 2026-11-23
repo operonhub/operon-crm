@@ -39,3 +39,25 @@ describe("first-contact batches UI", () => {
     expect(html).not.toContain("Preparar tanda")
   })
 })
+
+describe("manual batches", () => {
+  it("shows each pending item as an editable draft with a send button, and asks to resolve an unconfirmed send", async () => {
+    mock.rpc.mockResolvedValue({ data: { today: "2026-11-23", now: "2026-11-23T14:00:00Z", next_send_at: null, sending: true, eligible: 10, excluded: 0, batches: [{
+      id: "a0000000-0000-0000-0000-000000000002", planned_date: "2026-11-23", status: "approved", send_mode: "manual", requested_count: 5,
+      items: [
+        { id: "b0000000-0000-0000-0000-000000000011", prospect_id: "c1", accommodation_name: "Cabañas Sol", message_body: "Estuve mirando Cabañas Sol", planned_at: "2026-11-23T14:00:00Z", phone_e164: "+5491155000011", status: "pending", error: null },
+        { id: "b0000000-0000-0000-0000-000000000012", prospect_id: "c2", accommodation_name: "Posada Luna", message_body: "Estuve mirando Posada Luna", planned_at: "2026-11-23T14:00:01Z", phone_e164: "+5491155000012", status: "sending", error: null },
+        { id: "b0000000-0000-0000-0000-000000000013", prospect_id: "c3", accommodation_name: "Hostería Río", message_body: "Hola", planned_at: "2026-11-23T14:00:02Z", status: "sent", sent_at: "2026-11-23T13:30:00Z", error: null },
+      ],
+    }] }, error: null })
+    const html = renderToStaticMarkup(await Page())
+    expect(html).toContain("Envío manual")
+    expect(html).toContain("<textarea")
+    expect(html).toContain("Estuve mirando Cabañas Sol")
+    expect(html).toContain("+5491155000011")
+    expect(html).toContain("Hay un envío sin confirmar")
+    expect(html).toContain("¿El mensaje llegó a WhatsApp?")
+    expect(html).toContain("Enviado 10:30")
+    expect(html).not.toContain("Aprobar y enviar")
+  })
+})

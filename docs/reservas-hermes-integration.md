@@ -67,6 +67,10 @@ Agenda interna compartida, sin ventanas de atención obligatorias. Responsable i
 
 La cola sólo acepta el texto aprobado. Antes de enviar se verifican nuevamente baja, contexto, teléfono y texto exacto. La recepción de la cola y la confirmación del proveedor son estados distintos. Un timeout del proveedor congela el envío y no lo duplica. El CRM recibe un comprobante sólo tras la respuesta válida del proveedor; no se crean mensajes ficticios en el historial.
 
+## Primer contacto manual
+
+Desde el 24/11 las tandas nuevas son de envío manual: cada alojamiento queda como borrador editable en /reservas-prospectos/lotes y una persona lo envía con «Enviar». El servidor del CRM manda el texto por Evolution (`EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`), con un solo envío en vuelo, 2 minutos entre envíos y horario 09:30–20:30 de Argentina. Si Evolution no responde a tiempo, el mensaje queda «sin confirmar» hasta que alguien indique si salió; nunca se reintenta solo. Las tandas anteriores siguen como `scheduled` y sólo esas las despacha el VPS.
+
 ## Estado de verificación
 
 Pruebas de contratos y permisos ejecutadas en Postgres embebido. Conexión del perfil dedicado, herramienta de audio, modelo efectivo, sincronización de mensajes Evolution/Zernio y una conversación completa siguen pendientes de verificación en el VPS. No se han enviado mensajes de prueba a clientes.
