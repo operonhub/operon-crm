@@ -3206,6 +3206,10 @@ export type Database = {
       }
     }
     Functions: {
+      prepare_reservas_first_contact_batch: { Args: { p_count: number }; Returns: Json }
+      approve_reservas_first_contact_batch: { Args: { p_batch_id: string }; Returns: Json }
+      cancel_reservas_first_contact_batch: { Args: { p_batch_id: string }; Returns: Json }
+      get_reservas_first_contact_batches: { Args: never; Returns: Json }
       create_client_with_maintenance: {
         Args: {
           p_business_unit_id: string

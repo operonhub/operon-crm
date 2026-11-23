@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto"
 import { createClient } from "@supabase/supabase-js"
 import { NextRequest, NextResponse } from "next/server"
-import { issueSalesToolToken, parseSalesDecision, salesHermesConfig, salesSession, SALES_OUTPUT_CONTRACT, UUID, withoutMediaUrls } from "@/lib/reservas-hermes"
+import { issueSalesToolToken, parseSalesDecision, salesHermesConfig, salesHermesRequest, SALES_OUTPUT_CONTRACT, UUID, withoutMediaUrls } from "@/lib/reservas-hermes"
 
 export const maxDuration = 120
 
@@ -35,9 +35,13 @@ async function command(request: NextRequest, payload: unknown) {
       if (!audioEndpoint) return NextResponse.json({ ok: false, error: "transcription_not_configured" }, { status: 503 })
     }
     const { data: context, error } = await client.rpc("reservas_agent_command", { p_secret: token, p_payload: { action: audioEndpoint ? "audio_context" : "model_context", run_id: body.run_id, lease_id: body.lease_id } })
-    if (error || !context?.ok) return NextResponse.json({ ok: false, error: context?.error ?? "database_error" }, { status: 409 })
-    const session = salesSession(context.prospect.id)
-    let endpoint = `${config.baseUrl}/v1/chat/completions`
+    if (error || !context?.ok) {
+      console.error(`reservas_agent_context_failed error=${context?.error ?? (error ? "database_error" : "unknown")}`)
+      return NextResponse.json({ ok: false, error: context?.error ?? "database_error" }, { status: 409 })
+    }
+    const pilot = body.action === "hermes" && process.env.RESERVAS_JORDAN_PILOT_MODE === "true"
+    const target = salesHermesRequest(config, context.prospect.id, body.run_id, pilot, body.action)
+    let endpoint = target.endpoint
     let upstreamPayload: unknown
     if (audioEndpoint) {
       const latest = context.messages.at(-1)
@@ -62,8 +66,11 @@ async function command(request: NextRequest, payload: unknown) {
     }
     try {
       const response = await fetch(endpoint, { method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(90000),
-        headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json", "X-Hermes-Session-Id": session, "X-Hermes-Session-Key": session, "Idempotency-Key": `${body.action}:${body.run_id}` }, body: JSON.stringify(upstreamPayload) })
-      if (!response.ok) return NextResponse.json({ ok: false, error: response.status === 401 ? "hermes_auth_failed" : "hermes_unavailable" }, { status: 502 })
+        headers: target.headers, body: JSON.stringify(upstreamPayload) })
+      if (!response.ok) {
+        console.error(`reservas_agent_upstream status=${response.status} pilot=${pilot}`)
+        return NextResponse.json({ ok: false, error: response.status === 401 ? "hermes_auth_failed" : "hermes_unavailable", upstream_status: response.status }, { status: 502 })
+      }
       const raw = await response.text()
       if (Buffer.byteLength(raw, "utf8") > 1_000_000) return NextResponse.json({ ok: false, error: "hermes_response_too_large" }, { status: 502 })
       const value = JSON.parse(raw)
@@ -72,8 +79,13 @@ async function command(request: NextRequest, payload: unknown) {
         return NextResponse.json(transcript && transcript.length <= 10000 ? { ok: true, transcript } : { ok: false, error: "invalid_transcript" }, { status: transcript && transcript.length <= 10000 ? 200 : 502, headers: { "Cache-Control": "no-store" } })
       }
       const result = parseSalesDecision(value.choices?.[0]?.message?.content)
+      if (!result) console.error("reservas_agent_invalid_model_result")
       return NextResponse.json(result ? { ok: true, result } : { ok: false, error: "invalid_model_result" }, { status: result ? 200 : 502, headers: { "Cache-Control": "no-store" } })
-    } catch { return NextResponse.json({ ok: false, error: "hermes_request_failed" }, { status: 502 }) }
+    } catch (error) {
+      const e = error as { name?: string; cause?: { code?: string; name?: string } }
+      console.error(`reservas_agent_request_failed name=${e?.name ?? "unknown"} cause=${e?.cause?.code ?? e?.cause?.name ?? "none"}`)
+      return NextResponse.json({ ok: false, error: "hermes_request_failed", failure: e?.name ?? "unknown" }, { status: 502 })
+    }
   }
   const { data, error } = await client.rpc("reservas_agent_command", { p_secret: token, p_payload: body })
   if (error) return NextResponse.json({ ok: false, error: "database_error" }, { status: 500 })

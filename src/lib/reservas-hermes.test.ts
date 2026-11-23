@@ -1,8 +1,35 @@
 import { randomUUID } from "node:crypto"
 import { describe, expect, it } from "vitest"
-import { issueSalesToolToken, parseSalesDecision, salesHermesConfig, salesSession, verifySalesToolToken, withoutMediaUrls } from "./reservas-hermes"
+import { issueSalesToolToken, parseSalesDecision, salesHermesConfig, salesHermesRequest, salesPilotAllowedPhone, salesSession, verifySalesToolToken, withoutMediaUrls } from "./reservas-hermes"
 
 describe("Hermes sales boundary", () => {
+  it("checks the phone with the VPS before creating a CRM run", async () => {
+    const calls: { url: string; body: unknown; authorization: string }[] = []
+    const config = { baseUrl: "https://pilot.example.invalid:10000/jordan", apiKey: "fixture-token-not-real" }
+    const fakeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(url), body: JSON.parse(String(init?.body)), authorization: String((init?.headers as Record<string, string>)?.Authorization) })
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    }) as typeof fetch
+    expect(await salesPilotAllowedPhone(config, "+5491100000000", fakeFetch)).toBe(true)
+    expect(calls).toEqual([{ url: "https://pilot.example.invalid:10000/jordan/v1/operon/jordan/allow",
+      body: { phone_e164: "+5491100000000" }, authorization: "Bearer fixture-token-not-real" }])
+    expect(await salesPilotAllowedPhone(config, "+5491100000000", (async () => new Response("{}", { status: 403 })) as typeof fetch)).toBe(false)
+    expect(await salesPilotAllowedPhone(config, "+5491100000000", (async () => { throw new Error("offline") }) as typeof fetch)).toBe(false)
+  })
+
+  it("routes only opted-in model calls to the stateless pilot and omits session headers", () => {
+    const config = { baseUrl: "https://jordan.example.invalid", apiKey: "fixture-secret-not-real" }
+    const run = randomUUID(), prospect = randomUUID()
+    const legacy = salesHermesRequest(config, prospect, run, false)
+    expect(legacy.endpoint).toBe("https://jordan.example.invalid/v1/chat/completions")
+    expect(legacy.headers["X-Hermes-Session-Id"]).toBe(salesSession(prospect))
+    const pilot = salesHermesRequest(config, prospect, run, true)
+    expect(pilot.endpoint).toBe("https://jordan.example.invalid/v1/operon/jordan/turn")
+    expect(pilot.headers.Authorization).toBe("Bearer fixture-secret-not-real")
+    expect(pilot.headers["X-Hermes-Session-Id"]).toBeUndefined()
+    expect(pilot.headers["X-Hermes-Session-Key"]).toBeUndefined()
+    expect(pilot.headers["Idempotency-Key"]).toBe(`hermes:${run}`)
+  })
   it("requires the explicit sales profile and protects its key in transport", () => {
     expect(salesHermesConfig({ HERMES_API_URL: "https://general.example", HERMES_API_KEY: "general-profile-secret" })).toBeNull()
     expect(salesHermesConfig({ RESERVAS_HERMES_API_URL: "http://untrusted.example", RESERVAS_HERMES_API_KEY: "sales-profile-secret" })).toBeNull()

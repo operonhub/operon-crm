@@ -11,6 +11,7 @@ vi.mock("@/lib/auth", () => ({ requireMember: mocks.requireMember, Authorization
 vi.mock("@/lib/reservas-sales-server", () => ({ loadReservasPanel: mocks.loadPanel }))
 vi.mock("@/components/shell/page-transition", () => ({ PageTransition: ({ children }: { children: React.ReactNode }) => children }))
 vi.mock("@/app/(app)/reservas-prospectos/actions", () => ({ recordReservasMilestone: vi.fn() }))
+vi.mock("@/components/reservas/agent-review", () => ({ AgentReviewPanel: () => null, PrepareAgentButton: () => null }))
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a href={href} {...props}>{children}</a> }))
 
 const fixtureRow: ReservasSalesRow = {
@@ -41,7 +42,7 @@ const fixture: ReservasPanel = {
 }
 
 beforeEach(() => {
-  mocks.requireMember.mockResolvedValue({ supabase: {} })
+  mocks.requireMember.mockResolvedValue({ supabase: { rpc: vi.fn().mockResolvedValue({ data: null, error: null }) } })
   mocks.loadPanel.mockResolvedValue(fixture)
 })
 
@@ -53,6 +54,7 @@ describe("Reservas panel presentation", () => {
     expect(html).toContain("conversation=a0000000-0000-0000-0000-000000000003")
     expect(html).toContain("Sin próximo paso definido")
     expect(html).toContain("JSON completo")
+    expect(html).toContain("/reservas-prospectos/lotes")
     const qaDir = process.env.RESERVAS_QA_DIR
     if (qaDir) {
       await mkdir(qaDir, { recursive: true })

@@ -16,6 +16,32 @@ export function salesHermesConfig(env: Record<string, string | undefined> = proc
 export function salesSession(prospectId: string) {
   return createHash("sha256").update(`operon-reservas:${prospectId}`).digest("hex").slice(0, 32)
 }
+
+export function salesHermesRequest(config: { baseUrl: string; apiKey: string }, prospectId: string, runId: string, pilot: boolean, action = "hermes") {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json", "Idempotency-Key": `${action}:${runId}`,
+  }
+  if (!pilot) {
+    const session = salesSession(prospectId)
+    headers["X-Hermes-Session-Id"] = session
+    headers["X-Hermes-Session-Key"] = session
+  }
+  return { endpoint: `${config.baseUrl}${pilot ? "/v1/operon/jordan/turn" : "/v1/chat/completions"}`, headers }
+}
+export async function salesPilotAllowedPhone(config: { baseUrl: string; apiKey: string }, phone: string, fetcher: typeof fetch = fetch) {
+  if (!/^\+[1-9]\d{7,14}$/.test(phone)) return false
+  try {
+    const response = await fetcher(`${config.baseUrl}/v1/operon/jordan/allow`, {
+      method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(5000),
+      headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ phone_e164: phone }),
+    })
+    if (!response.ok) return false
+    const text = await response.text()
+    return text.length <= 512 && JSON.parse(text)?.ok === true
+  } catch { return false }
+}
+
 export function issueSalesToolToken(secret: string, runId: string, leaseId: string, now = Date.now()) {
   const content = `${runId}.${leaseId}.${Math.floor(now / 1000) + 180}`
   return `${content}.${createHmac("sha256", secret).update(content).digest("hex")}`
