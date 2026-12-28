@@ -19,11 +19,11 @@ export async function prepareFirstContactBatch(_previous: ActionResult | null, f
   try { member = await requireMember() } catch (error) { return { error: authorizationMessage(error) } }
   const count = String(form.get("count") ?? "")
   if (!["5", "10", "15", "20"].includes(count)) return { error: "Elegí 5, 10, 15 o 20." }
-  const { data, error } = await member.supabase.rpc("prepare_reservas_first_contact_batch", { p_count: Number(count) })
+  const { data, error } = await member.supabase.rpc("prepare_reservas_first_contact_batch", { p_count: Number(count), p_mode: "scheduled" })
   const result = data as { ok?: boolean; error?: string; count?: number } | null
   if (error || !result?.ok) return { error: PREPARE_ERRORS[result?.error ?? ""] ?? "No se pudo preparar la tanda. No se envió nada." }
   revalidatePath(path)
-  return { ok: true, message: `Tanda de ${result.count} lista. Revisá cada mensaje y envialo cuando quieras.` }
+  return { ok: true, message: `Tanda de ${result.count} lista, todavía no sale nada. Revisala y tocá «Aprobar y enviar».` }
 }
 
 export async function approveFirstContactBatch(_previous: ActionResult | null, form: FormData): Promise<ActionResult> {
@@ -37,7 +37,7 @@ export async function approveFirstContactBatch(_previous: ActionResult | null, f
     ? "Algo cambió desde que la preparaste (contacto, teléfono o fecha). Frenala y prepará otra."
     : "No se pudo aprobar la tanda." }
   revalidatePath(path)
-  return { ok: true, message: "Aprobada. Los mensajes salen de a uno en los horarios indicados." }
+  return { ok: true, message: "Aprobada. Los mensajes salen solos, de a uno, en los horarios indicados." }
 }
 
 export async function cancelFirstContactBatch(_previous: ActionResult | null, form: FormData): Promise<ActionResult> {

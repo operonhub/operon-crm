@@ -69,7 +69,7 @@ La cola sólo acepta el texto aprobado. Antes de enviar se verifican nuevamente 
 
 ## Primer contacto manual
 
-Desde el 24/11 las tandas nuevas son de envío manual: cada alojamiento queda como borrador editable en /reservas-prospectos/lotes y una persona lo envía con «Enviar». El servidor del CRM manda el texto por Evolution (`EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`), con un solo envío en vuelo, 2 minutos entre envíos y horario 09:30–20:30 de Argentina. Si Evolution no responde a tiempo, el mensaje queda «sin confirmar» hasta que alguien indique si salió; nunca se reintenta solo. Las tandas anteriores siguen como `scheduled` y sólo esas las despacha el VPS.
+Desde el 28/12/2026 el CRM vuelve a preparar tandas automáticas (`scheduled`), que se aprueban una vez y despacha el VPS. Lo que sigue describe el modo manual, que continúa disponible en la base pero ya no es el que usa la pantalla: cada alojamiento queda como borrador editable en /reservas-prospectos/lotes y una persona lo envía con «Enviar». El servidor del CRM manda el texto por Evolution (`EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`), con un solo envío en vuelo, 2 minutos entre envíos y horario 09:30–20:30 de Argentina. Si Evolution no responde a tiempo, el mensaje queda «sin confirmar» hasta que alguien indique si salió; nunca se reintenta solo. Las tandas anteriores siguen como `scheduled` y sólo esas las despacha el VPS.
 
 ## Estado de verificación
 

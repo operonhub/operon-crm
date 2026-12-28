@@ -20,7 +20,7 @@ describe("batch server actions", () => {
   it("prepares any allowed size through the dedicated RPC", async () => {
     const form = new FormData(); form.set("count", "20")
     expect(await prepareFirstContactBatch(null, form)).toMatchObject({ ok: true })
-    expect(mock.rpc).toHaveBeenCalledWith("prepare_reservas_first_contact_batch", { p_count: 20 })
+    expect(mock.rpc).toHaveBeenCalledWith("prepare_reservas_first_contact_batch", { p_count: 20, p_mode: "scheduled" })
     expect(mock.revalidate).toHaveBeenCalledWith("/reservas-prospectos/lotes")
     mock.rpc.mockResolvedValueOnce({ data: { ok: false, error: "no_eligible_contacts" }, error: null })
     expect(await prepareFirstContactBatch(null, form)).toHaveProperty("error")

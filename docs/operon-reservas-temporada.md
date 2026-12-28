@@ -16,7 +16,7 @@ El mes se calcula 15 días adelante, en hora argentina. Orden de contacto: alta,
 
 ## Tandas de primer contacto
 
-`prepare_reservas_first_contact_batch` elige primero temporada alta y, dentro de cada temporada, celulares y los cargados antes (`20261228020000_reservas_tandas_temporada.sql`). El envío manual, la espera de 2 minutos, el horario y las exclusiones no cambian.
+`prepare_reservas_first_contact_batch` elige primero temporada alta y, dentro de cada temporada, celulares y los cargados antes (`20261228020000_reservas_tandas_temporada.sql`). El CRM prepara las tandas en modo automático (`p_mode: "scheduled"`): se aprueban una vez y las despacha el VPS, una cada 12 minutos. El modo manual sigue en la base y necesita `EVOLUTION_*`.
 
 En `/reservas-prospectos/temporada`, «sin contactar» cuenta lo mismo que puede entrar en una tanda: `reservas_first_contact_eligible` y sin un ítem activo.
 

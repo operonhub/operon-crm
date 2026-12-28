@@ -59,7 +59,7 @@ export function DraftItemForm({ itemId, message, nextSendAt, serverNow, blocked 
   const wait = useWait(nextSendAt, serverNow)
   const busy = sending || saving
   const label = sending ? "Enviando…" : blocked ? "Hay un envío sin confirmar" : wait > 0 ? `Enviar en ${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, "0")}` : "Enviar"
-  return <form action={send} className="mt-2 space-y-2">
+  return <form action={send} className="relative mt-2 space-y-2">
     <input type="hidden" name="item_id" value={itemId} />
     <label htmlFor={`draft-${itemId}`} className="sr-only">Mensaje</label>
     <textarea id={`draft-${itemId}`} name="message" value={draft} onChange={event => setDraft(event.target.value)} rows={7} maxLength={1000}
