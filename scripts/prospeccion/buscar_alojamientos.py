@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+from functools import cache
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -68,15 +69,28 @@ def temporada(destino: dict | None, mes: int) -> str:
     return "alta" if mes in destino["meses_alta"] else "media" if mes in destino["meses_media"] else "baja"
 
 
+@cache
+def numeracion() -> dict[str, str]:
+    """Bloques de numeración de ENACOM: prefijo nacional -> celular o fijo."""
+    with open(AQUI / "numeracion.csv", encoding="utf-8", newline="") as archivo:
+        return {f["prefijo"]: f["tipo"] for f in csv.DictReader(archivo)}
+
+
+def tipo_de_linea(diez: str) -> str | None:
+    """Google y muchos sitios omiten el 9: el formato no distingue celular de fijo, el bloque sí."""
+    return next((t for n in range(len(diez), 2, -1) if (t := numeracion().get(diez[:n]))), None)
+
+
 def telefono(valor: str | None) -> tuple[str, str] | None:
-    """(E.164, tipo). Sólo Argentina; no se inventa el 9 de los celulares."""
+    """(E.164, tipo). Sólo Argentina."""
     digitos = re.sub(r"\D", "", valor or "")
     if not (valor or "").strip().startswith("+54"):
         return None
     if len(digitos) == 13 and digitos.startswith("549"):
         return f"+{digitos}", "celular"
     if len(digitos) == 12 and digitos[2] != "9":
-        return f"+{digitos}", "fijo"
+        diez = digitos[2:]
+        return (f"+549{diez}", "celular") if tipo_de_linea(diez) == "celular" else (f"+{digitos}", "fijo")
     return None
 
 
@@ -301,6 +315,7 @@ def escribir(ruta: str, filas: list[dict], mes: int, destinos: list[dict], conoc
         if nacional(f["phone_e164"]) in conocidos:
             continue
         # La temporada se recalcula: el hallazgo pudo ser de otro mes.
+        f["phone_e164"], f["tipo_telefono"] = telefono(f["phone_e164"])
         f["temporada"] = temporada(por_nombre.get(f["destino"]), mes)
         # Un nombre que empieza como fórmula se ejecutaría al abrir la planilla.
         salida.append({k: "'" + v if k != "phone_e164" and isinstance(v, str) and v[:1] in "=+-@" and v else v for k, v in f.items()})

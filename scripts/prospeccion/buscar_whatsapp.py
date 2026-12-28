@@ -29,7 +29,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
-from buscar_alojamientos import AQUI, ORDEN, clave, leer_telefonos, nacional
+from buscar_alojamientos import AQUI, ORDEN, clave, leer_telefonos, nacional, tipo_de_linea
 
 AGENTE = "Mozilla/5.0 (compatible; buscador-de-contacto/1.0)"
 MAX_BYTES = 2_000_000
@@ -37,7 +37,7 @@ MAX_PAGINAS = 4
 COMPARTIDO = 3  # Un número en tantos alojamientos es de una agencia o de quien hizo la web.
 # Exigen iniciar sesión o son intermediarios: el número no sería del alojamiento.
 AJENOS = ("facebook.com", "fb.com", "instagram.com", "booking.com", "airbnb.", "tripadvisor.", "despegar.",
-          "expedia.", "hoteles.com", "google.com", "goo.gl", "tiktok.com", "youtube.com", "mercadolibre.")
+          "expedia.", "hoteles.com", "maps.google.", "www.google.", "goo.gl", "tiktok.com", "youtube.com", "mercadolibre.")
 SEPARADORES = r"[\s().+\-]*"
 NUMERO = rf"\+?(?:\d{SEPARADORES}){{8,15}}"
 ENLACES = [
@@ -55,11 +55,11 @@ CONTACTO = re.compile(r"contact|whatsapp|reserv|consult|ubicacion|donde estamos|
 COLUMNAS_NUEVAS = ["telefono_google", "whatsapp_origen", "whatsapp_nota", "web_estado"]
 
 
-def normalizar(valor: str, conocido: str | None = None) -> tuple[str, str] | None:
+def normalizar(valor: str) -> tuple[str, str] | None:
     """(E.164, nota) de un número argentino publicado como WhatsApp, o None.
 
-    WhatsApp identifica a los celulares argentinos con 54 9 y sin el 15. Si el
-    número es el mismo fijo que publica Google, es un WhatsApp Business sobre fijo.
+    WhatsApp identifica a los celulares argentinos con 54 9 y sin el 15; un
+    WhatsApp Business sobre un fijo va sin el 9.
     """
     d = re.sub(r"\D", "", valor)
     nota = ""
@@ -82,9 +82,9 @@ def normalizar(valor: str, conocido: str | None = None) -> tuple[str, str] | Non
         d, con_nueve = d[:largos[0]] + d[largos[0] + 2:], True
     if len(d) != 10 or d[0] not in "123":
         return None
-    if conocido and conocido.startswith("+54") and not conocido.startswith("+549") and nacional(conocido) == d:
-        return conocido, ""
-    return f"+549{d}", nota or ("" if con_nueve else "el sitio lo escribe sin el 9")
+    if con_nueve or (linea := tipo_de_linea(d)) == "celular":
+        return f"+549{d}", nota
+    return f"+54{d}", nota or ("" if linea == "fijo" else "confirmar si lleva el 9")
 
 
 class Pagina(HTMLParser):
@@ -129,12 +129,12 @@ def extraer(contenido: str) -> list[tuple[str, str]]:
 
 
 def elegir_numero(hallados: list[tuple[str, str]], conocido: str) -> dict | None:
-    """El que coincide con Google; si no, el más confiable, de la misma zona y más repetido."""
+    """Enlace antes que texto; entre ellos el que coincide con Google, el de la misma zona y más repetido."""
     votos: Counter[str] = Counter()
     datos: dict[str, tuple[int, str, str]] = {}
     jerarquia = {"enlace": 0, "botón": 1, "texto": 2}
     for origen, valor in hallados:
-        if (normal := normalizar(valor, conocido)) is None:
+        if (normal := normalizar(valor)) is None:
             continue
         numero, nota = normal
         votos[numero] += 1
@@ -143,7 +143,7 @@ def elegir_numero(hallados: list[tuple[str, str]], conocido: str) -> dict | None
     if not datos:
         return None
     propio = nacional(conocido) or ""
-    numero = min(datos, key=lambda n: (nacional(n) != propio, datos[n][0], (nacional(n) or "")[:3] != propio[:3], -votos[n]))
+    numero = min(datos, key=lambda n: (datos[n][1] == "texto", nacional(n) != propio, datos[n][0], (nacional(n) or "")[:3] != propio[:3], -votos[n]))
     return {"numero": numero, "origen": datos[numero][1], "nota": datos[numero][2]}
 
 
@@ -207,20 +207,18 @@ def revisar(web: str, bajar=descargar, pausa: float = 0.5) -> dict:
         return {"estado": "red social o intermediario", "hallados": []}
     if not permitido(url, bajar):
         return {"estado": "el sitio no permite robots", "hallados": []}
-    try:
+    # Primero https; http queda para los que no lo tienen o con certificado vencido.
+    resto = url.split("://", 1)[1]
+    for intento in (f"https://{resto}", f"http://{resto}"):
         try:
-            final, contenido = bajar(url)
-        except urllib.error.HTTPError:
-            raise
-        except OSError:
-            # Certificado vencido o sin HTTPS: es común en sitios chicos.
-            if not url.startswith("https://"):
-                raise
-            final, contenido = bajar("http://" + url.removeprefix("https://"))
-    except urllib.error.HTTPError as error:
-        return {"estado": f"error {error.code}", "hallados": []}
-    except Exception:
-        return {"estado": "no responde", "hallados": []}
+            final, contenido = bajar(intento)
+            break
+        except urllib.error.HTTPError as error:
+            estado = f"error {error.code}"
+        except Exception:
+            estado = "no responde"
+    else:
+        return {"estado": estado, "hallados": []}
 
     hallados = extraer(contenido)
     anfitrion, vistas, siguientes = urlsplit(final).hostname, {final.split("#")[0].rstrip("/")}, []
@@ -246,12 +244,21 @@ def revisar(web: str, bajar=descargar, pausa: float = 0.5) -> dict:
     return {"estado": "ok", "hallados": hallados}
 
 
+def portada(web: str) -> str | None:
+    """Sitio al que apunta, si es a la portada y no a una página del alojamiento."""
+    url = visitable(web) if web else None
+    if url is None or urlsplit(url).path.strip("/"):
+        return None
+    return (urlsplit(url).hostname or "").removeprefix("www.")
+
+
 def completar(filas: list[dict], visitas: dict[str, dict], conocidos: set[str]) -> list[dict]:
     """Cruza lo hallado con cada alojamiento. phone_e164 pasa a ser el WhatsApp."""
     elegidos = {}
     for f in filas:
         visita = visitas.get(f["web"], {"hallados": []})
         elegidos[f["lead_id"]] = elegir_numero([tuple(h) for h in visita["hallados"]], f["phone_e164"])
+    portales = Counter(sitio for f in filas if (sitio := portada(f["web"])))
     usos = Counter(e["numero"] for e in elegidos.values() if e)
     salida, tomados = [], {}
     # Primero los que ya tienen ese número en Google: son los dueños más probables.
@@ -263,12 +270,14 @@ def completar(filas: list[dict], visitas: dict[str, dict], conocidos: set[str]) 
             continue  # El fijo era nuevo, pero ese WhatsApp ya está en la base.
         if e and usos[e["numero"]] >= COMPARTIDO and nacional(e["numero"]) != nacional(original):
             f["whatsapp_nota"] = f"{e['numero']} figura en {usos[e['numero']]} alojamientos: puede ser de una agencia"
+        elif e and portales[portada(f["web"])] > 1 and nacional(e["numero"]) != nacional(original):
+            f["whatsapp_nota"] = f"{e['numero']} es de una web compartida con otros alojamientos"
         elif e and tomados.get(e["numero"]):
             f["whatsapp_nota"] = f"mismo WhatsApp que {tomados[e['numero']]}"
         elif e:
             f.update(phone_e164=e["numero"], whatsapp_origen=e["origen"], whatsapp_nota=e["nota"], tipo_telefono="whatsapp")
         elif f["tipo_telefono"] == "celular":
-            f["whatsapp_nota"] = "celular de Google, sin confirmar WhatsApp"
+            f["whatsapp_nota"] = "celular, falta confirmar que tenga WhatsApp"
         if (previo := tomados.get(f["phone_e164"])) and f["phone_e164"] == original:
             f["whatsapp_nota"] = f"mismo teléfono que {previo}"
         tomados.setdefault(f["phone_e164"], f["empresa"])
@@ -328,7 +337,7 @@ def main(argv: list[str] | None = None, bajar=descargar, pausa: float = 0.5) -> 
         escritor.writerows(salida)
     tipos, estados = Counter(f["tipo_telefono"] for f in salida), Counter(f["web_estado"] for f in salida)
     print(f"{len(salida)} alojamientos en {a.salida}: {tipos['whatsapp']} con WhatsApp en su web, "
-          f"{tipos['celular']} con celular sin confirmar, {tipos['fijo']} sólo con fijo.")
+          f"{tipos['celular']} con celular, {tipos['fijo']} sólo con fijo.")
     print("Webs: " + ", ".join(f"{n} {e}" for e, n in estados.most_common()) + ".")
     return 0
 

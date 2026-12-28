@@ -27,7 +27,7 @@ Visita la web de cada alojamiento (portada y hasta 3 páginas de contacto), no c
 
 - Si encuentra un WhatsApp, lo pone en `phone_e164`, marca `tipo_telefono=whatsapp` y deja el número anterior en `telefono_google`.
 - `whatsapp_origen`: `enlace` y `botón` son los más confiables; `texto` conviene mirarlo.
-- `whatsapp_nota` avisa cuando el número está escrito incompleto, se repite en otro alojamiento o parece de una agencia. En esos dos últimos casos no lo usa.
+- `whatsapp_nota` avisa cuando el número está escrito incompleto, se repite en otro alojamiento o parece de una agencia o un portal. En esos últimos casos no lo usa.
 - No visita Instagram, Facebook ni Booking, y respeta `robots.txt`.
 - Primero salen los que tienen WhatsApp, por temporada.
 
@@ -38,6 +38,8 @@ Visita la web de cada alojamiento (portada y hasta 3 páginas de contacto), no c
 3. En el pedido `kind=prospect` de n8n, agregar `localidad` y `provincia`. Con eso el CRM usa la localidad en lugar de estimar la zona por teléfono.
 
 `tipo_telefono=fijo` puede no tener WhatsApp; esos salen después de los celulares.
+
+Google muestra muchos celulares sin el 9. `numeracion.csv` tiene los bloques oficiales de [ENACOM](https://www.enacom.gob.ar/asignaciones-a-la-fecha_p445) (noviembre de 2026) para distinguirlos; se renueva con `actualizar_numeracion.py`.
 
 ## Destinos y meses
 

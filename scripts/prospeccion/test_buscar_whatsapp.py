@@ -8,7 +8,7 @@ from pathlib import Path
 
 import buscar_whatsapp as w
 
-FIJO = "+542254401234"
+FIJO = "+542254490070"
 
 
 class Numeros(unittest.TestCase):
@@ -18,11 +18,15 @@ class Numeros(unittest.TestCase):
         for escrito in ("02254 15 50-1234", "2254501234", "9 2254 501234"):
             self.assertEqual(w.normalizar(escrito)[0], "+5492254501234", escrito)
             self.assertIn("código de país", w.normalizar(escrito)[1])
-        self.assertEqual(w.normalizar("542254501234"), ("+5492254501234", "el sitio lo escribe sin el 9"))
+        self.assertEqual(w.normalizar("542254501234"), ("+5492254501234", ""))
         self.assertEqual(w.normalizar("54 11 15 5853 1046"), ("+5491158531046", ""))
 
-    def test_whatsapp_sobre_el_fijo_no_lleva_nueve(self):
-        self.assertEqual(w.normalizar("542254401234", FIJO), (FIJO, ""))
+    def test_whatsapp_sobre_fijo_va_sin_el_nueve(self):
+        self.assertEqual(w.normalizar("542254490070"), (FIJO, ""))
+        self.assertEqual(w.normalizar("5492254490070"), ("+5492254490070", ""))
+
+    def test_el_enlace_vale_mas_que_el_texto(self):
+        self.assertEqual(w.elegir_numero([("texto", "02254 490070"), ("enlace", "5491165259723")], FIJO)["numero"], "+5491165259723")
 
     def test_descarta_extranjeros_y_basura(self):
         for escrito in ("34600123456", "59899123456", "12345678", "549225450", "5555555555"):
@@ -52,7 +56,7 @@ class Extraccion(unittest.TestCase):
         self.assertEqual(self.numeros('<a href="https://wa.me/message/ABC123">x</a>'), [])
 
     def test_prefiere_el_que_coincide_y_la_misma_zona(self):
-        self.assertEqual(w.elegir_numero([("enlace", "5491144445555"), ("enlace", "542254401234")], FIJO)["numero"], FIJO)
+        self.assertEqual(w.elegir_numero([("enlace", "5491144445555"), ("enlace", "542254490070")], FIJO)["numero"], FIJO)
         self.assertEqual(w.elegir_numero([("enlace", "5491144445555"), ("enlace", "5492254501234")], FIJO)["numero"], "+5492254501234")
         self.assertIsNone(w.elegir_numero([("enlace", "34600123456")], FIJO))
 
@@ -94,7 +98,7 @@ class Visitas(unittest.TestCase):
 
 class Planilla(unittest.TestCase):
     def fila(self, n, web="", tipo="fijo", tel=None):
-        return {"lead_id": f"gp_{n}", "empresa": f"Casa {n}", "phone_e164": tel or f"+54225440{n:04d}", "tipo_telefono": tipo,
+        return {"lead_id": f"gp_{n}", "empresa": f"Casa {n}", "phone_e164": tel or f"+54225449{n:04d}", "tipo_telefono": tipo,
                 "temporada": "alta", "web": web, "opiniones": "3"}
 
     def correr(self, filas, paginas, *args):
@@ -117,11 +121,11 @@ class Planilla(unittest.TestCase):
     def test_reemplaza_el_fijo_y_guarda_el_original(self):
         filas, texto = self.correr([self.fila(1, "https://a.com.ar/"), self.fila(2), self.fila(3, tipo="celular", tel="+5492254600003")],
                                    {"https://a.com.ar/": '<a href="https://wa.me/5492254501234">w</a>'})
-        self.assertEqual((filas["gp_1"]["phone_e164"], filas["gp_1"]["telefono_google"], filas["gp_1"]["tipo_telefono"]), ("+5492254501234", "+542254400001", "whatsapp"))
-        self.assertEqual(filas["gp_2"]["phone_e164"], "+542254400002")
-        self.assertIn("sin confirmar", filas["gp_3"]["whatsapp_nota"])
+        self.assertEqual((filas["gp_1"]["phone_e164"], filas["gp_1"]["telefono_google"], filas["gp_1"]["tipo_telefono"]), ("+5492254501234", "+542254490001", "whatsapp"))
+        self.assertEqual(filas["gp_2"]["phone_e164"], "+542254490002")
+        self.assertIn("falta confirmar", filas["gp_3"]["whatsapp_nota"])
         self.assertEqual(list(filas), ["gp_1", "gp_3", "gp_2"])
-        self.assertIn("1 con WhatsApp en su web, 1 con celular sin confirmar, 1 sólo con fijo", texto)
+        self.assertIn("1 con WhatsApp en su web, 1 con celular, 1 sólo con fijo", texto)
         self.assertEqual(self.pedidos.count("https://a.com.ar/"), 1)  # La segunda corrida no repite la visita.
 
     def test_un_whatsapp_no_se_contacta_dos_veces(self):
@@ -131,6 +135,12 @@ class Planilla(unittest.TestCase):
         self.assertEqual([f["phone_e164"] for f in filas.values()].count("+5492254501234"), 1)
         self.assertNotIn("+5491144445555", [f["phone_e164"] for f in filas.values()])
         self.assertIn("agencia", filas["gp_3"]["whatsapp_nota"])
+
+    def test_la_portada_de_un_portal_no_es_del_alojamiento(self):
+        filas, _ = self.correr([self.fila(1, "https://portal.com.ar/"), self.fila(2, "http://www.portal.com.ar")],
+                               {"https://portal.com.ar/": '<a href="https://wa.me/5492254501234">w</a>', "https://www.portal.com.ar": '<a href="https://wa.me/5492254501234">w</a>'})
+        self.assertEqual({f["phone_e164"] for f in filas.values()}, {"+542254490001", "+542254490002"})
+        self.assertIn("web compartida", filas["gp_1"]["whatsapp_nota"])
 
     def test_saca_los_que_ya_estan_por_whatsapp(self):
         with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as base:

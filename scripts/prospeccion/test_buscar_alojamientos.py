@@ -39,7 +39,9 @@ class Buscador(unittest.TestCase):
 
     def test_telefonos(self):
         self.assertEqual(b.telefono("+54 9 2254 40-1234"), ("+5492254401234", "celular"))
-        self.assertEqual(b.telefono("+54 2254 40-1234"), ("+542254401234", "fijo"))
+        self.assertEqual(b.telefono("+54 2254 49-0070"), ("+542254490070", "fijo"))
+        # Google omite el 9, pero el bloque 2255-53 es de celulares.
+        self.assertEqual(b.telefono("+54 2255 53-5555"), ("+5492255535555", "celular"))
         self.assertIsNone(b.telefono("+598 99 123 456"))
         self.assertIsNone(b.telefono("02254 40-1234"))
         self.assertEqual({b.nacional(t) for t in ("+54 9 2254 40-1234", "02254-401234", "2254401234")}, {"2254401234"})
@@ -81,9 +83,9 @@ class Buscador(unittest.TestCase):
         base = Path(self.dir.name, "base.csv")
         base.write_text("lead_id;Teléfono\n1;02254 40-0001\n", encoding="utf-8")
         lugares = [lugar(1), lugar(2), {**lugar(2), "id": "otro"}, lugar(3, businessStatus="CLOSED_PERMANENTLY"), lugar(4, types=["restaurant"]),
-                   lugar(5, tel=""), lugar(6, tel="+54 2254 40-{:04d}"), lugar(7, displayName={"text": "=HYPERLINK(1)"})]
+                   lugar(5, tel=""), lugar(6, tel="+54 2254 49-{:04d}"), lugar(7, displayName={"text": "=HYPERLINK(1)"})]
         _, texto, filas = self.correr(lambda c, t, k: {"places": lugares}, "--por-dia", "1", "--existentes", str(base))
-        self.assertEqual([f["phone_e164"] for f in filas], ["+5492254400007", "+5492254400002", "+542254400006"])
+        self.assertEqual([f["phone_e164"] for f in filas], ["+5492254400007", "+5492254400002", "+542254490006"])
         self.assertEqual(filas[0]["empresa"], "'=HYPERLINK(1)")
         self.assertEqual({f["temporada"] for f in filas}, {"alta"})
         self.assertIn("1 ya estaba en la base", texto)
