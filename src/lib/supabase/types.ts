@@ -3299,6 +3299,13 @@ export type Database = {
       }
       get_reservas_agent_panel: { Args: never; Returns: Json }
       poll_reservas_agent: { Args: { p_secret: string }; Returns: Json }
+      get_reservas_review_summary: { Args: never; Returns: Json }
+      get_reservas_review_inbox: { Args: { p_bucket?: string }; Returns: Json }
+      get_reservas_season_panel: { Args: never; Returns: Json }
+      set_reservas_prospect_place: {
+        Args: { p_secret: string; p_prospect_id: string; p_locality: string; p_province?: string }
+        Returns: Json
+      }
       manage_crm_calendar: { Args: { p_payload: Json }; Returns: Json }
       get_crm_calendar: { Args: { p_from: string; p_to: string }; Returns: Json }
       get_reservas_sales_panel: {

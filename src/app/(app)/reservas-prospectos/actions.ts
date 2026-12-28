@@ -11,6 +11,11 @@ import { createClient } from "@supabase/supabase-js"
 
 const PILOT_SEND_DISABLED = "Aprobado. Envío deshabilitado en el piloto: no se mandó nada por WhatsApp."
 
+function revalidateReservas() {
+  revalidatePath("/reservas-prospectos")
+  revalidatePath("/reservas-prospectos/respuestas")
+}
+
 export async function prepareReservasWithAgent(form: FormData): Promise<ActionResult> {
   let member
   try { member = await requireMember() } catch (error) { return { error: authorizationMessage(error) } }
@@ -46,7 +51,7 @@ export async function prepareReservasWithAgent(form: FormData): Promise<ActionRe
     const accepted = await response.json() as { ok?: boolean }
     if (!response.ok || accepted.ok !== true) return { error: "n8n no confirmó la solicitud. No se enviaron mensajes." }
   } catch { return { error: "No se pudo confirmar la respuesta de n8n. Revisá el estado antes de reintentar." } }
-  revalidatePath("/reservas-prospectos")
+  revalidateReservas()
   return { ok: true }
 }
 
@@ -97,7 +102,7 @@ export async function linkPilotConversation(form: FormData): Promise<ActionResul
     : `No encontré un chat sin vincular de ese número (revisé ${rows.length} chats sin vincular y ${checked} en el proveedor).` }
   const { data: linked, error } = await member.supabase.rpc("link_reservas_conversation", { p_prospect_id: prospectId, p_conversation_id: matches[0].id })
   if (error || !(linked as { ok?: boolean } | null)?.ok) return { error: "No se pudo vincular el chat." }
-  revalidatePath("/reservas-prospectos")
+  revalidateReservas()
   revalidatePath("/bandeja")
   return { ok: true }
 }
@@ -112,9 +117,10 @@ export async function reviewReservasAgent(form: FormData): Promise<ActionResult>
   const { data, error } = await member.supabase.rpc("review_reservas_agent", { p_run_id: runId, p_decision: decision, p_message: message })
   const reviewed = data as { ok?: boolean; action?: string } | null
   if (error || !reviewed?.ok) return { error: "No se pudo guardar: el caso puede haber cambiado o estar bloqueado. Prepará un borrador nuevo." }
+  // La decisión ya quedó guardada, aunque después falle la agenda o el envío.
+  revalidateReservas()
   if (decision === "approved" && reviewed.action === "book_meeting") return bookReservasMeeting(form)
   if (decision === "approved" && ["draft_message", "follow_up"].includes(reviewed.action ?? "")) return queueReservasReply(form)
-  revalidatePath("/reservas-prospectos")
   return { ok: true }
 }
 
@@ -132,7 +138,7 @@ export async function queueReservasReply(form: FormData): Promise<ActionResult> 
   // Inbox chat, only to an authorized number, at most once per run.
   if (process.env.RESERVAS_JORDAN_PILOT_MODE === "true") {
     if (process.env.RESERVAS_JORDAN_PILOT_SEND !== "true") {
-      revalidatePath("/reservas-prospectos")
+      revalidateReservas()
       return { ok: true, message: PILOT_SEND_DISABLED }
     }
     return sendPilotReply(member, runId, token)
@@ -145,7 +151,7 @@ export async function queueReservasReply(form: FormData): Promise<ActionResult> 
     const result = await response.json() as { ok?: boolean; status?: string }
     if (!response.ok || !result.ok || !["queued", "sent"].includes(result.status ?? "")) return { error: "Mensaje aprobado; la cola todavía no confirmó la recepción. Revisá el estado antes de reintentar." }
   } catch { return { error: "La cola no confirmó la recepción. La aprobación está guardada; no repitas el envío manualmente." } }
-  revalidatePath("/reservas-prospectos")
+  revalidateReservas()
   return { ok: true }
 }
 
@@ -181,7 +187,7 @@ async function sendPilotReply(member: Member, runId: string, token: string): Pro
   const claim = await agentCommand(token, { action: "dispatch", run_id: runId })
   if (!claim?.ok) return { error: "No se pudo reservar el envío. No se mandó nada." }
   if (claim.claimed !== true) {
-    revalidatePath("/reservas-prospectos")
+    revalidateReservas()
     return claim.status === "sent" ? { ok: true, message: "Ya se había enviado." } : { error: "Este envío ya está en curso o el contexto cambió. Revisá la Bandeja antes de reintentar." }
   }
   const queued = await agentCommand(token, { action: "queued", run_id: runId, lease_id: claim.lease_id })
@@ -192,7 +198,7 @@ async function sendPilotReply(member: Member, runId: string, token: string): Pro
   })
   if (!sent.ok) return { error: `WhatsApp no confirmó el envío (${sent.code}). No reintentes: revisá la Bandeja.` }
   if (sent.data.messageId) await agentCommand(token, { action: "delivered", run_id: runId, provider_message_id: sent.data.messageId })
-  revalidatePath("/reservas-prospectos")
+  revalidateReservas()
   revalidatePath("/bandeja")
   return { ok: true, message: "Enviado por WhatsApp al número autorizado del piloto." }
 }
@@ -211,7 +217,7 @@ export async function bookReservasMeeting(form: FormData): Promise<ActionResult>
     if (!response.ok || !result.ok) return { error: result.error === "slot_taken" ? "Ese horario ya está ocupado. Coordiná otro horario." : "El borrador quedó aprobado, pero la agenda no confirmó la reunión. Podés reintentar: no se duplicará." }
   } catch { return { error: "No se pudo confirmar el guardado en la agenda. Reintentá; el pedido evita duplicados." } }
   revalidatePath("/calendario")
-  revalidatePath("/reservas-prospectos")
+  revalidateReservas()
   return { ok: true }
 }
 
@@ -244,7 +250,7 @@ export async function recordReservasMilestone(form: FormData): Promise<ActionRes
   })
   const result = data as { ok?: boolean } | null
   if (error || !result?.ok) return { error: "No se pudo registrar el hito. Revisá los datos y reintentá." }
-  revalidatePath("/reservas-prospectos")
+  revalidateReservas()
   revalidatePath("/bandeja")
   return { ok: true }
 }

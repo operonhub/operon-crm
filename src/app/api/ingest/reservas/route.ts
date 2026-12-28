@@ -68,6 +68,17 @@ export async function POST(request: NextRequest) {
     { p_secret: token, p_payload: payload }
   )
   if (error) return NextResponse.json({ ok: false, error: "database_error" }, { status: 500 })
-  const result = data as { ok?: boolean; error?: string }
-  return NextResponse.json(result, { status: result.ok ? 200 : 400 })
+  const result = data as { ok?: boolean; error?: string; prospect_id?: string }
+  if (payload.kind !== "prospect" || !result.ok || !result.prospect_id || payload.localidad == null) {
+    return NextResponse.json(result, { status: result.ok ? 200 : 400 })
+  }
+  // La ubicación decide la temporada. El alojamiento ya quedó importado: si el
+  // dato no se guarda se informa aparte y alcanza con reintentar el mismo objeto.
+  const { data: placed, error: placeError } = await ingestClient().rpc("set_reservas_prospect_place", {
+    p_secret: token, p_prospect_id: result.prospect_id,
+    p_locality: String(payload.localidad), p_province: payload.provincia == null ? undefined : String(payload.provincia),
+  })
+  const place = placed as { ok?: boolean; error?: string; destination_id?: string | null } | null
+  return NextResponse.json({ ...result, ...(placeError || !place?.ok
+    ? { place_error: place?.error ?? "database_error" } : { destination_id: place.destination_id ?? null }) })
 }
