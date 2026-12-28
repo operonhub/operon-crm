@@ -43,3 +43,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# buscador de alojamientos: datos locales
+/scripts/prospeccion/*.sqlite
+/scripts/prospeccion/*.csv
+/alojamientos_nuevos.csv
+__pycache__/

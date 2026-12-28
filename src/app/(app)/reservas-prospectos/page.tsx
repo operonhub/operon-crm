@@ -13,8 +13,9 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MilestoneDialog } from "@/components/reservas/milestone-dialog"
-import { AgentReviewPanel, PrepareAgentButton } from "@/components/reservas/agent-review"
-import type { ReservasAgentPanel } from "@/lib/reservas-agent"
+import { PrepareAgentButton } from "@/components/reservas/agent-review"
+import { ReservasNav } from "@/components/reservas/reservas-nav"
+import type { ReviewCounts } from "@/lib/reservas-inbox"
 
 type Params = { page?: string; q?: string; stage?: string; attention?: string }
 
@@ -42,8 +43,8 @@ export default async function ReservasSalesPage({ searchParams }: { searchParams
     return `/reservas-prospectos?${query}`
   }
   const metrics = panel.metrics
-  const agentQuery = await member.supabase.rpc("get_reservas_agent_panel")
-  const agentPanel = !agentQuery.error && agentQuery.data ? agentQuery.data as unknown as ReservasAgentPanel : null
+  const reviewQuery = await member.supabase.rpc("get_reservas_review_summary")
+  const review = !reviewQuery.error && reviewQuery.data ? reviewQuery.data as unknown as ReviewCounts : null
   const agentReady = process.env.RESERVAS_AGENT_READY === "true"
   const totalPages = Math.max(1, Math.ceil(panel.filtered_count / panel.page_size))
   return <PageTransition>
@@ -58,7 +59,11 @@ export default async function ReservasSalesPage({ searchParams }: { searchParams
       </details>
     </PageHeader>
     <div className="space-y-6 p-4 sm:p-6">
-      <AgentReviewPanel panel={agentPanel} ready={agentReady} />
+      <ReservasNav active="prospectos" pending={review?.approve} />
+      {!!review && review.approve + review.attention > 0 && <Link href="/reservas-prospectos/respuestas" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-accent px-4 py-3 text-accent-foreground outline-none transition-colors hover:bg-accent/70 focus-visible:ring-3 focus-visible:ring-ring/50">
+        <span className="font-medium">{review.approve} {review.approve === 1 ? "respuesta" : "respuestas"} por aprobar{review.attention > 0 && ` · ${review.attention} para revisar`}</span>
+        <span className="text-sm underline">Abrir respuestas</span>
+      </Link>}
       {metrics.imported === 0 ? <EmptyState icon={<Building2 />} title="Todavía no hay alojamientos en este piloto"
         description="Cuando la importación de Sheets registre los prospectos en el CRM, vas a ver sus chats e hitos comerciales acá." /> : <>
         <section aria-labelledby="reservas-funnel" className="rounded-xl border bg-card">
