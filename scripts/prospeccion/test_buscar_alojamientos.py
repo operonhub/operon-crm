@@ -26,13 +26,13 @@ class Buscador(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.salida = Path(self.dir.name, "nuevos.csv")
-        parche = mock.patch.dict(os.environ, {"GOOGLE_MAPS_API_KEY": "prueba"})
+        parche = mock.patch.dict(os.environ, {"GOOGLE_MAPS_API_KEY": "prueba", "APIFY_TOKEN": "prueba"})
         parche.start()
         self.addCleanup(parche.stop)
 
     def correr(self, buscar, *args, dia=28):
         with redirect_stdout(StringIO()) as texto:
-            codigo = b.main(["--salida", str(self.salida), "--progreso", str(Path(self.dir.name, "p.sqlite")), *args],
+            codigo = b.main(["--salida", str(self.salida), "--progreso", str(Path(self.dir.name, "p.sqlite")), "--fuente", "google", *args],
                             buscar=buscar, ahora=datetime(2026, 12, dia, 12, tzinfo=b.ARGENTINA))
         with open(self.salida, encoding="utf-8-sig", newline="") as f:
             return codigo, texto.getvalue(), list(csv.DictReader(f))
@@ -101,6 +101,76 @@ class Buscador(unittest.TestCase):
         self.assertIn("429: cuota", texto)
         self.correr(buscar)
         self.assertEqual(llamadas[1], llamadas[2])
+
+
+class Apify(unittest.TestCase):
+    def setUp(self):
+        Buscador.setUp(self)
+        self.pedidos, self.cortar = [], False
+
+    def api(self, metodo, ruta, token, cuerpo=None):
+        self.pedidos.append((metodo, ruta, cuerpo))
+        if metodo == "POST":
+            return {"data": {"id": f"run{len(self.inicios())}"}}
+        if ruta.startswith("/actor-runs/"):
+            if self.cortar:
+                raise urllib.error.URLError("sin conexión")
+            return {"data": {"status": "SUCCEEDED", "defaultDatasetId": ruta.split("/")[2].split("?")[0]}}
+        n = int(ruta.split("/")[2].removeprefix("run"))
+        base = {"title": "Cabañas", "city": "Cariló", "state": "Provincia de Buenos Aires", "categoryName": "Cabañas", "reviewsCount": 5}
+        return [{**base, "placeId": f"a{n}", "phoneUnformatted": f"+549225440{n:04d}"},
+                {**base, "placeId": f"b{n}", "phoneUnformatted": f"+549225450{n:04d}", "categoryName": "Restaurante"},
+                {**base, "placeId": f"c{n}", "phoneUnformatted": f"+549225460{n:04d}", "permanentlyClosed": True},
+                {**base, "placeId": f"d{n}", "phoneUnformatted": None}]
+
+    def inicios(self):
+        return [p for p in self.pedidos if p[0] == "POST"]
+
+    def correr(self, *args, dia=28):
+        with redirect_stdout(StringIO()) as texto:
+            codigo = b.main(["--salida", str(self.salida), "--progreso", str(Path(self.dir.name, "p.sqlite")), *args],
+                            api=self.api, ahora=datetime(2026, 12, dia, 12, tzinfo=b.ARGENTINA))
+        with open(self.salida, encoding="utf-8-sig", newline="") as f:
+            return codigo, texto.getvalue(), list(csv.DictReader(f))
+
+    def test_filtra_y_pasa_el_tope_a_apify(self):
+        codigo, texto, filas = self.correr("--destinos", "pinamar")
+        self.assertEqual((codigo, len(filas)), (0, 1))
+        self.assertEqual((filas[0]["destino"], filas[0]["temporada"], filas[0]["tipo_telefono"]), ("Pinamar", "alta", "celular"))
+        self.assertIn("maxTotalChargeUsd=0.5", self.inicios()[0][1])
+        self.assertEqual(self.inicios()[0][2]["locationQuery"], "Pinamar, Buenos Aires, Argentina")
+        self.assertIn("1 no es alojamiento", texto)
+
+    def test_no_pasa_el_gasto_diario_ni_mensual(self):
+        self.correr()
+        self.assertEqual(len(self.inicios()), 4)
+        self.correr()
+        self.assertEqual(len(self.inicios()), 4)
+        self.correr(dia=29)
+        self.assertEqual(len(self.inicios()), 8)
+        self.correr(dia=30)
+        self.assertEqual(len(self.inicios()), 10)
+        self.assertEqual(len({p[2]["locationQuery"] for p in self.inicios()}), 10)
+
+    def test_un_token_invalido_no_consume_el_tope(self):
+        def rechazar(*_):
+            raise urllib.error.HTTPError("u", 401, "x", {}, BytesIO(b"token"))
+        original, self.api = self.api, rechazar
+        for _ in range(5):
+            codigo, texto, _filas = self.correr()
+            self.assertEqual(codigo, 1)
+            self.assertIn("Apify respondió 401", texto)
+        self.api = original
+        self.correr()
+        self.assertEqual(len(self.inicios()), 4)
+
+    def test_retoma_la_corrida_paga_en_vez_de_abrir_otra(self):
+        self.cortar = True
+        codigo, _, filas = self.correr("--destinos", "pinamar")
+        self.assertEqual((codigo, filas), (1, []))
+        self.cortar = False
+        codigo, _, filas = self.correr("--destinos", "pinamar", dia=29)
+        self.assertEqual((codigo, len(filas), len(self.inicios())), (0, 1, 1))
 
 
 if __name__ == "__main__":
