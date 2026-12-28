@@ -42,10 +42,13 @@ RUBROS = ["cabañas", "apart hotel", "hostería", "complejo turístico", "hotel"
 PAGINAS = 3  # Google entrega como máximo 60 resultados por búsqueda.
 APIFY = "https://api.apify.com/v2"
 ACTOR = "compass~crawler-google-places"
-POR_RUBRO = 40  # Lugares por rubro y destino.
+# Lugares por rubro y destino. En el plan gratis USD 0,50 alcanza para 125: así
+# el primer rubro no se lleva todo. No se pide "skipClosedPlaces" porque Apify
+# cobra cada filtro aparte; los cerrados se descartan acá.
+POR_RUBRO = 16
 FINALES = {"SUCCEEDED", "FAILED", "TIMED-OUT", "ABORTED"}
 RUBRO_ALOJAMIENTO = re.compile(
-    r"hotel|hostel|hostal|hosteria|posada|cabana|bungalow|alojamiento|resort|lodge|motel|vacacional"
+    r"hotel|hostel|hostal|hosteria|posada|cabana|bungalow|alojamiento|resort|lodge|motel|vacacional|albergue|casa rural|bed breakfast"
     r"|(complejo|departamento|apartamento)s? turistico")
 ARGENTINA = timezone(timedelta(hours=-3))
 ORDEN = {"alta": 0, "media": 1, "sin_zona": 2, "baja": 3}
@@ -179,7 +182,7 @@ class Progreso:
         return nuevas
 
     def gastado(self, prefijo: str) -> float:
-        """Suma los topes, no el consumo: es lo máximo que Apify pudo cobrar."""
+        """Lo cobrado en las corridas terminadas y el tope de las que siguen abiertas."""
         return self.db.execute("select coalesce(sum(tope),0) from corridas where dia like ?", (prefijo + "%",)).fetchone()[0]
 
     def abierta(self) -> tuple[int, str, str] | None:
@@ -244,7 +247,7 @@ def buscar_con_apify(elegidos, progreso, a, dia, token, api, guardar) -> tuple[s
             try:
                 run_id = api("POST", f"/acts/{ACTOR}/runs?maxTotalChargeUsd={a.usd_por_destino:g}", token, {
                     "searchStringsArray": RUBROS, "locationQuery": f"{d['nombre']}, {d['provincia']}, Argentina",
-                    "maxCrawledPlacesPerSearch": POR_RUBRO, "language": "es", "skipClosedPlaces": True})["data"]["id"]
+                    "maxCrawledPlacesPerSearch": POR_RUBRO, "language": "es"})["data"]["id"]
             except urllib.error.HTTPError as error:
                 if error.code < 500:  # Rechazada: no arrancó, no consume tope.
                     progreso.anotar(corrida, tope=0, estado="rechazada")
@@ -255,6 +258,8 @@ def buscar_con_apify(elegidos, progreso, a, dia, token, api, guardar) -> tuple[s
         # Aunque termine por tope o por tiempo, lo encontrado hasta ahí ya se pagó.
         items = api("GET", f"/datasets/{run['defaultDatasetId']}/items?format=json&clean=1", token)
         nuevos += guardar([desde_apify(i) for i in items if i.get("placeId")])
+        if isinstance(run.get("usageTotalUsd"), (int, float)):
+            progreso.anotar(corrida, tope=run["usageTotalUsd"])
         progreso.anotar(corrida, estado="lista" if items or run["status"] == "SUCCEEDED" else "fallida")
         pendientes = [p for p in pendientes if p != destino]
         print(f"  {destino}: {len(items)} lugares ({run['status']})", flush=True)
@@ -378,7 +383,7 @@ def main(argv: list[str] | None = None, buscar=pedir, api=pedir_apify, ahora: da
         except (OSError, ValueError, KeyError) as error:
             corte, codigo = f"No se pudo consultar a Apify: {error}. Si había una corrida en curso, la próxima vez se retoma.", 1
         consultas = []
-        uso = f"Gasto máximo comprometido: USD {progreso.gastado(dia):.2f}/{a.usd_por_dia:g} hoy, {progreso.gastado(dia[:7]):.2f}/{a.usd_por_mes:g} este mes."
+        uso = f"Gasto en Apify: USD {progreso.gastado(dia):.2f}/{a.usd_por_dia:g} hoy, {progreso.gastado(dia[:7]):.2f}/{a.usd_por_mes:g} este mes."
     else:
         corte = "Se completaron todas las búsquedas."
     for consulta in consultas:

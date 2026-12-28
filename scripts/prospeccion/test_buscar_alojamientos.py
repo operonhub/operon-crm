@@ -152,6 +152,18 @@ class Apify(unittest.TestCase):
         self.assertEqual(len(self.inicios()), 10)
         self.assertEqual(len({p[2]["locationQuery"] for p in self.inicios()}), 10)
 
+    def test_cuenta_lo_cobrado_y_no_el_tope(self):
+        original = self.api
+        def con_costo(metodo, ruta, token, cuerpo=None):
+            r = original(metodo, ruta, token, cuerpo)
+            if ruta.startswith("/actor-runs/"):
+                r["data"]["usageTotalUsd"] = 0.25
+            return r
+        self.api = con_costo
+        _, texto, _ = self.correr()
+        self.assertEqual(len(self.inicios()), 7)
+        self.assertIn("USD 1.75/2 hoy", texto)
+
     def test_un_token_invalido_no_consume_el_tope(self):
         def rechazar(*_):
             raise urllib.error.HTTPError("u", 401, "x", {}, BytesIO(b"token"))

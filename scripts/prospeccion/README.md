@@ -11,7 +11,7 @@ python3 scripts/prospeccion/buscar_alojamientos.py --existentes base.csv --salid
 El token está en Apify, Settings → API & Integrations. No guardarlo en el repositorio.
 
 - `--existentes` es la planilla actual exportada a CSV: evita traer los que ya están.
-- Topes de Apify: USD 0,50 por destino, 2 por día y 5 por mes (`--usd-por-destino`, `--usd-por-dia`, `--usd-por-mes`). El de destino lo aplica Apify; el script suma esos máximos, así que el gasto real puede ser menor. El actor figura desde [USD 1,50 cada 1.000 lugares](https://apify.com/compass/crawler-google-places), según el plan.
+- Topes de Apify: USD 0,50 por destino (el mínimo que acepta el actor), 2 por día y 5 por mes (`--usd-por-destino`, `--usd-por-dia`, `--usd-por-mes`). El plan gratis da USD 5 por mes y cobra USD 0,004 por lugar: unos 1.250 lugares. Se cuenta lo realmente cobrado; una corrida sin terminar cuenta por su tope.
 - `--fuente google` usa Google Places con `GOOGLE_MAPS_API_KEY`: 30 llamadas por día y 950 por mes. Google regala 1.000 y después cobra USD 35 cada 1.000 ([precios](https://developers.google.com/maps/billing-and-pricing/pricing)).
 - Los contadores sólo ven lo que gasta este script, no otros usos de la misma cuenta.
 - El progreso queda en `progreso.sqlite`. Correrlo todos los días sigue desde donde quedó y, si se cortó la conexión, retoma la corrida ya paga.
