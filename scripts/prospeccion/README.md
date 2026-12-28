@@ -17,6 +17,20 @@ El token está en Apify, Settings → API & Integrations. No guardarlo en el rep
 - El progreso queda en `progreso.sqlite`. Correrlo todos los días sigue desde donde quedó y, si se cortó la conexión, retoma la corrida ya paga.
 - A mitad de mes ya prioriza el mes siguiente. `--mes 7` prepara el invierno.
 
+## Buscar el WhatsApp en las webs
+
+```bash
+python3 scripts/prospeccion/buscar_whatsapp.py --entrada nuevos.csv --salida con_whatsapp.csv --existentes base.csv
+```
+
+Visita la web de cada alojamiento (portada y hasta 3 páginas de contacto), no cuesta nada y no le escribe a nadie.
+
+- Si encuentra un WhatsApp, lo pone en `phone_e164`, marca `tipo_telefono=whatsapp` y deja el número anterior en `telefono_google`.
+- `whatsapp_origen`: `enlace` y `botón` son los más confiables; `texto` conviene mirarlo.
+- `whatsapp_nota` avisa cuando el número está escrito incompleto, se repite en otro alojamiento o parece de una agencia. En esos dos últimos casos no lo usa.
+- No visita Instagram, Facebook ni Booking, y respeta `robots.txt`.
+- Primero salen los que tienen WhatsApp, por temporada.
+
 ## Pasarlo a la planilla
 
 1. En Google Sheets, Archivo → Importar, agregar al final, con **"Convertir texto en números, fechas y fórmulas" desactivado**. Si no, se pierde el `+` del teléfono y el CRM rechaza la fila.
